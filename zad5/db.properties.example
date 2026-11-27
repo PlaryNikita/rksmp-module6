@@ -1,0 +1,3 @@
+# Скопируйте этот файл в db.properties и вставьте строку подключения из консоли neon.tech
+# (Dashboard -> Connect -> Connection string). Файл db.properties в git не попадает.
+url=postgresql://USER:PASSWORD@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require

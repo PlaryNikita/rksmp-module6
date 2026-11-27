@@ -1,0 +1,168 @@
+openapi: 3.0.3
+info:
+  title: Nobel Prize API + PostgreSQL (задание 6.5)
+  description: |
+    Учебный сервер на Ktor. Данные хранятся в PostgreSQL (neon.tech), заполняются из публичного Nobel Prize API.
+    JWT-авторизация (30 минут). Тестовый пользователь: golovach / mirea2026.
+    Нажмите «Authorize» и вставьте токен из ответа POST /login.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8090
+tags:
+  - name: Открытые
+  - name: Защищённые (JWT)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Credentials:
+      type: object
+      properties:
+        username: { type: string, example: golovach }
+        password: { type: string, example: mirea2026 }
+    TokenResponse:
+      type: object
+      properties:
+        token: { type: string }
+        expiresInMinutes: { type: integer, example: 30 }
+    Message:
+      type: object
+      properties:
+        message: { type: string }
+    Prize:
+      type: object
+      properties:
+        id: { type: integer }
+        awardYear: { type: integer }
+        category: { type: string }
+        fullName: { type: string }
+        motivation: { type: string }
+        detailLink: { type: string }
+    Laureate:
+      type: object
+      properties:
+        id: { type: integer }
+        prizeId: { type: integer }
+        nobelId: { type: string }
+        fullName: { type: string }
+        portion: { type: string }
+        motivation: { type: string }
+        portraitUrl: { type: string }
+        birthCountry: { type: string }
+        awardYear: { type: integer }
+        category: { type: string }
+    PrizeWithLaureates:
+      type: object
+      properties:
+        prize: { $ref: '#/components/schemas/Prize' }
+        laureates: { type: array, items: { $ref: '#/components/schemas/Laureate' } }
+    UserProfile:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        role: { type: string }
+        favoritesCount: { type: integer }
+    FavoritePrize:
+      type: object
+      properties:
+        prize: { $ref: '#/components/schemas/Prize' }
+        addedAt: { type: string }
+paths:
+  /login:
+    post:
+      tags: [Открытые]
+      summary: Авторизация — получить JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200': { description: Токен, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { description: Неверный логин или пароль }
+  /register:
+    post:
+      tags: [Открытые]
+      summary: Регистрация нового пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201': { description: Создан }
+        '400': { description: Ошибка валидации }
+  /prizes:
+    get:
+      tags: [Открытые]
+      summary: Список премий (кэш в БД + обновление из Nobel API)
+      parameters:
+        - { name: year, in: query, schema: { type: integer, example: 2023 } }
+        - { name: category, in: query, schema: { type: string, enum: [physics, chemistry, literature, peace, medicine, economics] } }
+        - { name: refresh, in: query, description: true — перезагрузить из публичного API, schema: { type: boolean } }
+      responses:
+        '200': { description: Список, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Prize' } } } } }
+  /prizes/{id}:
+    get:
+      tags: [Открытые]
+      summary: Одна премия по ID (с лауреатами)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, example: 1 } }
+      responses:
+        '200': { description: Премия, content: { application/json: { schema: { $ref: '#/components/schemas/PrizeWithLaureates' } } } }
+        '404': { description: Не найдена }
+  /laureates:
+    get:
+      tags: [Открытые]
+      summary: Список лауреатов (для мобильного клиента)
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: category, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Список, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Laureate' } } } } }
+  /laureates/{id}:
+    get:
+      tags: [Открытые]
+      summary: Лауреат по ID
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Лауреат, content: { application/json: { schema: { $ref: '#/components/schemas/Laureate' } } } }
+  /users/me:
+    get:
+      tags: [Защищённые (JWT)]
+      summary: Профиль пользователя
+      security: [ { bearerAuth: [] } ]
+      responses:
+        '200': { description: Профиль, content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } } }
+        '401': { description: Нет токена }
+  /users/me/prizes:
+    get:
+      tags: [Защищённые (JWT)]
+      summary: Список избранных премий
+      security: [ { bearerAuth: [] } ]
+      responses:
+        '200': { description: Избранное, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/FavoritePrize' } } } } }
+  /users/me/prizes/{prizeId}:
+    post:
+      tags: [Защищённые (JWT)]
+      summary: Добавить премию в избранное
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - { name: prizeId, in: path, required: true, schema: { type: integer, example: 1 } }
+      responses:
+        '201': { description: Добавлено }
+        '200': { description: Уже в избранном }
+    delete:
+      tags: [Защищённые (JWT)]
+      summary: Удалить премию из избранного
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - { name: prizeId, in: path, required: true, schema: { type: integer, example: 1 } }
+      responses:
+        '200': { description: Удалено }
+        '404': { description: Нет в избранном }
